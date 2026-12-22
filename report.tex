@@ -41,6 +41,9 @@
 }
 
 \addbibresource{reference.bib}
+\renewcommand{\abstracttextfont}{\small\citshape}
+\setlength{\absparindent}{2\ccwd}
+\setlength{\abstitleskip}{-0.6em}
 
 % ==================== 论文元信息 ====================
 \title{基于动态追踪的 MongoDB 8.0 分片集群\\部署实践、瓶颈分析与分层性能优化}
@@ -55,7 +58,6 @@
 
 % ==================== 摘要 ====================
 \begin{abstract}
-\vspace{-0.5em}
 在内存容量受限的在线事务处理（OLTP）负载下，分布式文档数据库常常因为分片分布失衡、存储引擎缓存淘汰拥塞以及操作系统块设备参数不匹配，在硬件资源尚未完全耗尽时就出现吞吐饱和和长尾延迟显著上升的现象。本文选取 MongoDB 8.0.4 作为实验对象，在具备独立 Linux 7.0 内核的云主机上部署了由 1 个 \texttt{mongos}、1 个 \texttt{configsvr} 和 2 个 \texttt{shard} 组成的原生四节点分片集群，并对 YCSB 0.17.0 客户端进行驱动适配，向集群灌入 45 万条 4\,KB 宽文档（落盘总计 2.33\,GB，约为单分片 256\,MB 基线缓存的 9.1 倍）。在 80/20 热点分布的 Workload A（50\% 读、50\% 更新）下，基线集群在 8～32 线程达到约 199.5\,OPS 后不再增长，128 线程时吞吐回落至 181.1\,OPS，READ P99 延迟达到 4,620.3\,ms。
 
 为查明吞吐拐点与尾延迟恶化的底层原因，本文在压测前预先挂载内核追踪探针，结合 \texttt{perf} CPU 火焰图、\texttt{eBPF/bpftrace} 块 I/O 追踪与 WiredTiger 内部统计计数，定位出四项主要问题：（1）默认范围分片导致 \texttt{shard1} 承担了 99.85\% 的实时读写流量，\texttt{shard2} 基本处于空闲状态；（2）火焰图显示后台缓存驱逐线程 \texttt{\_\_evict\_thread\_run} 占分片活跃 CPU 采样的 23.24\%（其中脏页重组占 18.24\%），B-Tree 缺页查找占 20.29\%，且累计发生了 2,490 次应用线程同步淘汰；（3）\texttt{bpftrace} 记录到 881.2\,MiB 物理磁盘读写（平均每次逻辑操作产生 131.4\,KiB 磁盘 I/O，放大约 33 倍）以及 1,186 次 32～64\,ms 的块 I/O 延迟尖刺，进一步排查块设备配置发现云盘默认 \texttt{read\_ahead\_kb} 高达 8,192\,KB（8\,MB）；（4）底层磁盘拥塞缓解后，性能瓶颈转移至客户端反序列化和 \texttt{mongos} 逐条路由开销。
@@ -261,7 +263,7 @@ done
 
 从 \tabref{tab:baseline_sweep} 和 \figref{fig:inflection}(a) 可以看出明显的性能拐点：客户端并发从 8 线程提高到 128 线程（扩大 16 倍），集群吞吐在 8～32 线程达到最高 199.5\,OPS 后便停滞不前，128 线程反而下降至 181.1\,OPS（回落 9.2\%）；与此同时，READ P99 尾延迟从 4 线程的 74.4\,ms 上升至 64 线程的 1,579.0\,ms 和 128 线程的 4,620.3\,ms（放大 62 倍），UPDATE P99 也同步达到 4,608.0\,ms。结合同步采集的 \texttt{wt\_baseline.json} 统计，64 线程高压窗口内 \texttt{shard1} 承担了 99.85\% 的读写操作并积压了 143,200 个待淘汰页，系统已经处于明显的排队拥塞状态。进一步对比 \figref{fig:inflection}(b) 可以发现，当仅开启 Hashed 预分片（Stage 1 专项 30\,s 对照，蓝色三角）时，32 线程和 64 线程的读 P99 即分别下降 52.1\%（326.4\,ms）与 41.3\%（926.2\,ms）；而在 25\,s 短窗口全梯度测试（绿线）中，64～128 线程高并发下受限于 2 vCPU 环境中 Java YCSB 客户端进程吃满单核 CPU，优化后的延迟曲线与基线差距收窄，说明仅优化后端存储后瓶颈会进一步向客户端与路由层转移。
 
-\noindent\textbf{实验中遇到的迁移异常说明：}在前期尝试调整自动均衡策略时，曾将 \texttt{chunksize} 缩小至 16\,MB 并在开启 Balancer 的情况下并发写入 45 万条文档，结果写入到约 39.8 万条时 \texttt{shard1} 进程突发 \texttt{SIGSEGV} 崩溃。查看 \texttt{shard1.log} 中的崩溃调用栈发现，后台 \texttt{MoveChunk} 线程反复递归调用 \texttt{mongo::SessionCatalogMigrationSource::\allowbreak\_fetchNextNewWriteOplog()} 引发了栈溢出。为保证后续性能对照实验稳定可控，本文所有基线和优化测试在装载与压测阶段均显式关闭了 Balancer 自动迁移。
+\textbf{实验中遇到的迁移异常说明：}在前期尝试调整自动均衡策略时，曾将 \texttt{chunksize} 缩小至 16\,MB 并在开启 Balancer 的情况下并发写入 45 万条文档，结果写入到约 39.8 万条时 \texttt{shard1} 进程突发 \texttt{SIGSEGV} 崩溃。查看 \texttt{shard1.log} 中的崩溃调用栈发现，后台 \texttt{MoveChunk} 线程反复递归调用 \texttt{mongo::SessionCatalogMigrationSource::\allowbreak\_fetchNextNewWriteOplog()} 引发了栈溢出。为保证后续性能对照实验稳定可控，本文所有基线和优化测试在装载与压测阶段均显式关闭了 Balancer 自动迁移。
 
 % ==================== 第 4 节 ====================
 \section{基于 \texorpdfstring{\texttt{perf}}{perf} 与 \texorpdfstring{\texttt{eBPF}}{eBPF} 的动态追踪与根因分析}
@@ -533,7 +535,7 @@ while time.perf_counter() < end_time:
 
 后续工作计划将当前的单机多进程集群扩展为跨主机三副本分片部署，进一步分析跨节点 Oplog 复制、网络抖动以及 Linux \texttt{io\_uring} 异步存储接口对分布式事务与写吞吐的影响。
 
-\noindent\textbf{代码与实验数据开源地址：}本项目全部自动化部署脚本、YCSB 压测脚本、\texttt{perf}/\texttt{bpftrace} 追踪探针、自适应微批客户端源码、统计绘图脚本及原始实验日志均已开源托管于 GitHub：\url{https://github.com/hob04726/mongodb-sharding-perf-opt}。
+\textbf{代码与实验数据开源地址：}本项目全部自动化部署脚本、YCSB 压测脚本、\texttt{perf}/\texttt{bpftrace} 追踪探针、自适应微批客户端源码、统计绘图脚本及原始实验日志均已开源托管于 GitHub：\url{https://github.com/hob04726/mongodb-sharding-perf-opt}。
 
 % ==================== BibLaTeX 规范参考文献 ====================
 {\footnotesize\setlength{\bibitemsep}{1.5pt}\printbibliography[heading=bibintoc, title=\ebibname]}
