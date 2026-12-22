@@ -1,0 +1,13 @@
+{
+  "mode": "single",
+  "threads": 16,
+  "batch_size": 1,
+  "journal": false,
+  "elapsed_sec": 20.39,
+  "total_ops": 6654,
+  "throughput_ops": 326.32,
+  "avg_ms": 47.561,
+  "p50_ms": 43.024,
+  "p95_ms": 95.812,
+  "p99_ms": 129.658
+}

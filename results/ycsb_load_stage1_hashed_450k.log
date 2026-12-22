@@ -1,0 +1,59 @@
+Command line: -load -db site.ycsb.db.MongoDbClient -s -threads 12 -P /tmp/ycsb_workload_stage1_hashed_450k.prop -p mongodb.url=mongodb://127.0.0.1:27017/ycsb?w=1&journal=false&maxPoolSize=128 -p batchsize=500 -p mongodb.upsert=false -p status.interval=10
+YCSB Client 0.17.0
+
+Loading workload...
+Starting test.
+2026-11-30 13:38:03:947 0 sec: 0 operations; est completion in 0 second 
+mongo client connection created with mongodb://127.0.0.1:27017/ycsb?w=1&journal=false&maxPoolSize=128
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+2026-11-30 13:38:13:772 10 sec: 30970 operations; 3094.83 current ops/sec; est completion in 2 minutes [INSERT: Count=30988, Max=3426303, Min=5, Avg=3010.98, 90=47, 99=10039, 99.9=1475583, 99.99=2641919] 
+2026-11-30 13:38:24:363 20 sec: 64374 operations; 3157.58 current ops/sec; est completion in 2 minutes [INSERT: Count=33386, Max=2426879, Min=4, Avg=3491.16, 90=19, 99=7991, 99.9=1526783, 99.99=1798143] 
+2026-11-30 13:38:33:773 30 sec: 103279 operations; 4128.73 current ops/sec; est completion in 1 minute [INSERT: Count=38975, Max=2387967, Min=5, Avg=2948.12, 90=18, 99=7667, 99.9=1354751, 99.99=1951743] 
+2026-11-30 13:38:43:795 40 sec: 140801 operations; 3744.34 current ops/sec; est completion in 1 minute [INSERT: Count=37452, Max=2205695, Min=3, Avg=3044.04, 90=13, 99=3005, 99.9=1398783, 99.99=2032639] 
+2026-11-30 13:38:53:839 50 sec: 175165 operations; 3421.01 current ops/sec; est completion in 1 minute [INSERT: Count=34444, Max=1984511, Min=3, Avg=3240.79, 90=13, 99=2691, 99.9=1492991, 99.99=1900543] 
+2026-11-30 13:39:03:777 60 sec: 215488 operations; 4057.86 current ops/sec; est completion in 1 minute [INSERT: Count=40243, Max=2344959, Min=4, Avg=3021.54, 90=10, 99=1482, 99.9=1422335, 99.99=1968127] 
+2026-11-30 13:39:13:780 70 sec: 250434 operations; 3493.55 current ops/sec; est completion in 56 seconds [INSERT: Count=34946, Max=2279423, Min=4, Avg=3237.47, 90=11, 99=2365, 99.9=1499135, 99.99=1944575] 
+2026-11-30 13:39:23:770 80 sec: 286488 operations; 3608.65 current ops/sec; est completion in 46 seconds [INSERT: Count=36054, Max=2224127, Min=4, Avg=3329.02, 90=11, 99=2079, 99.9=1608703, 99.99=1812479] 
+2026-11-30 13:39:33:915 90 sec: 323771 operations; 3683 current ops/sec; est completion in 36 seconds [INSERT: Count=37803, Max=2142207, Min=4, Avg=3416.31, 90=11, 99=1285, 99.9=1487871, 99.99=1694719] 
+2026-11-30 13:39:43:767 100 sec: 361924 operations; 3864.77 current ops/sec; est completion in 25 seconds [INSERT: Count=37682, Max=2136063, Min=4, Avg=2992.69, 90=9, 99=1010, 99.9=1588223, 99.99=2044927] 
+2026-11-30 13:39:53:803 110 sec: 397988 operations; 3602.8 current ops/sec; est completion in 15 seconds [INSERT: Count=36015, Max=2144255, Min=3, Avg=3200.64, 90=10, 99=396, 99.9=1557503, 99.99=1959935] 
+2026-11-30 13:40:03:767 120 sec: 434489 operations; 3653.39 current ops/sec; est completion in 5 second [CLEANUP: Count=1, Max=7, Min=7, Avg=7, 90=7, 99=7, 99.9=7, 99.99=7] [INSERT: Count=36501, Max=2514943, Min=3, Avg=3361.77, 90=10, 99=1408, 99.9=1617919, 99.99=2060287] 
+2026-11-30 13:40:09:464 125 sec: 450000 operations; 2722.66 current ops/sec; [CLEANUP: Count=11, Max=20287, Min=1, Avg=1851.09, 90=53, 99=20287, 99.9=20287, 99.99=20287] [INSERT: Count=15511, Max=2185215, Min=4, Avg=3537.7, 90=11, 99=2451, 99.9=1320959, 99.99=1688575] 
+[OVERALL], RunTime(ms), 125701
+[OVERALL], Throughput(ops/sec), 3579.9237874002592
+[TOTAL_GCS_G1_Young_Generation], Count, 99
+[TOTAL_GC_TIME_G1_Young_Generation], Time(ms), 30722
+[TOTAL_GC_TIME_%_G1_Young_Generation], Time(%), 24.440537465891282
+[TOTAL_GCS_G1_Old_Generation], Count, 0
+[TOTAL_GC_TIME_G1_Old_Generation], Time(ms), 0
+[TOTAL_GC_TIME_%_G1_Old_Generation], Time(%), 0.0
+[TOTAL_GCs], Count, 99
+[TOTAL_GC_TIME], Time(ms), 30722
+[TOTAL_GC_TIME_%], Time(%), 24.440537465891282
+[CLEANUP], Operations, 12
+[CLEANUP], AverageLatency(us), 1697.4166666666667
+[CLEANUP], MinLatency(us), 1
+[CLEANUP], MaxLatency(us), 20287
+[CLEANUP], 50thPercentileLatency(us), 4
+[CLEANUP], 95thPercentileLatency(us), 53
+[CLEANUP], 99thPercentileLatency(us), 20287
+[INSERT], Operations, 450000
+[INSERT], AverageLatency(us), 3199.8247355555554
+[INSERT], MinLatency(us), 3
+[INSERT], MaxLatency(us), 3426303
+[INSERT], 50thPercentileLatency(us), 7
+[INSERT], 95thPercentileLatency(us), 29
+[INSERT], 99thPercentileLatency(us), 3549
+[INSERT], Return=OK, 900
+[INSERT], Return=BATCHED_OK, 449100

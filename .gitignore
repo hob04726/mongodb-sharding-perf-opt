@@ -1,0 +1,27 @@
+# Large intermediate folded stack files (>10MB each) and unfiltered full SVGs
+results/folded_*.txt
+results/flame_baseline.svg
+results/flame_optimized.svg
+results/flame_opt_batch.svg
+
+# Duplicate email-submission PDF copy (keep report.pdf in repo)
+分布式数据库课程报告-*.pdf
+
+# LaTeX build artifacts
+/*.aux
+/*.bbl
+/*.bcf
+/*.blg
+/*.fdb_latexmk
+/*.fls
+/*.log
+/*.out
+/*.run.xml
+/*.synctex.gz
+/*.toc
+
+# Python & OS caches
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

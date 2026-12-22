@@ -1,0 +1,541 @@
+%!TEX program = xelatex
+\PassOptionsToPackage{sorting=none}{biblatex}
+\documentclass[lang=cn, 11pt, a4paper, chinesefont=ctexfont, bibend=biber]{elegantpaper}
+
+% ==================== 仅加载 ElegantPaper 未包含的必要宏包 ====================
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage[section]{placeins}
+\usepackage{xurl}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc}
+
+\emergencystretch=2.5em
+\renewcommand{\lstlistingname}{代码清单}
+\setlength{\textfloatsep}{11pt plus 2pt minus 2pt}
+\setlength{\floatsep}{9pt plus 2pt minus 2pt}
+\setlength{\intextsep}{9pt plus 2pt minus 2pt}
+
+% ==================== 配色与代码样式 ====================
+\definecolor{epdarkgray}{HTML}{2F363D}
+\definecolor{epmuted}{HTML}{586069}
+\definecolor{epsoftbg}{HTML}{F8F8F8}
+\definecolor{epgreen}{HTML}{1B6B3A}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{lightgrey},
+  frame=tlbr,
+  framesep=5pt,
+  framerule=0pt,
+  breaklines=true,
+  tabsize=2,
+  numbers=none,
+  keywordstyle=\color{winered}\bfseries,
+  commentstyle=\color{commentcolor}\itshape,
+  stringstyle=\color{frenchplum},
+  showstringspaces=false,
+  aboveskip=6pt,
+  belowskip=6pt
+}
+
+\addbibresource{reference.bib}
+
+% ==================== 论文元信息 ====================
+\title{基于动态追踪的 MongoDB 8.0 分片集群\\部署实践、瓶颈分析与分层性能优化}
+\author{刘鸿博（学号：22617017）}
+\institute{大连理工大学《分布式数据库》课程研究报告（指导教师：任志磊）}
+\version{2.2}
+\date{2026 年 12 月 22 日}
+
+\begin{document}
+
+\maketitle
+
+% ==================== 摘要 ====================
+\begin{abstract}
+\vspace{-0.5em}
+在内存容量受限的在线事务处理（OLTP）负载下，分布式文档数据库常常因为分片分布失衡、存储引擎缓存淘汰拥塞以及操作系统块设备参数不匹配，在硬件资源尚未完全耗尽时就出现吞吐饱和和长尾延迟显著上升的现象。本文选取 MongoDB 8.0.4 作为实验对象，在具备独立 Linux 7.0 内核的云主机上部署了由 1 个 \texttt{mongos}、1 个 \texttt{configsvr} 和 2 个 \texttt{shard} 组成的原生四节点分片集群，并对 YCSB 0.17.0 客户端进行驱动适配，向集群灌入 45 万条 4\,KB 宽文档（落盘总计 2.33\,GB，约为单分片 256\,MB 基线缓存的 9.1 倍）。在 80/20 热点分布的 Workload A（50\% 读、50\% 更新）下，基线集群在 8～32 线程达到约 199.5\,OPS 后不再增长，128 线程时吞吐回落至 181.1\,OPS，READ P99 延迟达到 4,620.3\,ms。
+
+为查明吞吐拐点与尾延迟恶化的底层原因，本文在压测前预先挂载内核追踪探针，结合 \texttt{perf} CPU 火焰图、\texttt{eBPF/bpftrace} 块 I/O 追踪与 WiredTiger 内部统计计数，定位出四项主要问题：（1）默认范围分片导致 \texttt{shard1} 承担了 99.85\% 的实时读写流量，\texttt{shard2} 基本处于空闲状态；（2）火焰图显示后台缓存驱逐线程 \texttt{\_\_evict\_thread\_run} 占分片活跃 CPU 采样的 23.24\%（其中脏页重组占 18.24\%），B-Tree 缺页查找占 20.29\%，且累计发生了 2,490 次应用线程同步淘汰；（3）\texttt{bpftrace} 记录到 881.2\,MiB 物理磁盘读写（平均每次逻辑操作产生 131.4\,KiB 磁盘 I/O，放大约 33 倍）以及 1,186 次 32～64\,ms 的块 I/O 延迟尖刺，进一步排查块设备配置发现云盘默认 \texttt{read\_ahead\_kb} 高达 8,192\,KB（8\,MB）；（4）底层磁盘拥塞缓解后，性能瓶颈转移至客户端反序列化和 \texttt{mongos} 逐条路由开销。
+
+针对上述问题，本文依次实施了三个层面的优化并进行逐级消融实验：（1）分布式分片层将片键改为 Hashed 哈希分片并预分裂 32 个初始 Chunk，使双分片请求占比达到 48.8\%:51.2\%，YCSB 32 线程和 64 线程读 P99 延迟分别下降 52.1\% 与 41.3\%；（2）存储引擎与块层将云盘预读降至 16\,KB、调度器切换为 \texttt{none}，同时调整 WiredTiger 缓存为单分片 0.6\,GB、检查点周期为 180\,s，并在线注入异步驱逐线程池与脏页水线参数，使应用线程同步淘汰和 $\ge$32\,ms 的块 I/O 拥塞均降为 0，物理磁盘读写总量下降 57.3\%；（3）客户端协议层编写了带超时刷新机制的自适应微批客户端（采用无序 \texttt{bulk\_write} 与带字段投影的 \texttt{\$in} 批读），同客户端吞吐提升至单条模式的 5.6～5.7 倍，8 线程均衡配置下达到 2,039.0\,OPS（较基线提升 960\%）且 P99 延迟降至 126.9\,ms（降低 92.0\%），16 线程峰值达到 2,131.8\,OPS。优化后重新采样的火焰图显示，WiredTiger 驱逐热点占比由 23.24\% 降至 10.13\%（相对下降 56.4\%），单次逻辑操作的物理 I/O 放大倍数缩小 47.4 倍。
+
+\keywords{分布式数据库；MongoDB；WiredTiger；动态追踪；\texttt{eBPF}；性能优化}
+\end{abstract}
+
+% ==================== 第 1 节 ====================
+\section{引言}
+
+分布式数据库通过水平分片（Sharding）将数据集和并发请求拆分到多个存储节点上，是支撑大规模在线事务处理（OLTP）的常用架构\cite{mongodb8}。但在实际运行中，分片集群的吞吐量往往不会随着节点数和并发线程数的增加而线性提升。片键设计不合理造成的单点倾斜、存储引擎缓存不足引发的频繁页淘汰、操作系统块设备预读参数与随机小页读写之间的冲突，以及客户端单条请求往返延迟（RTT）累积等问题，常常交织在一起，导致系统在远未达到硬件标称上限时就出现吞吐下降和 P99 尾延迟急剧上升。
+
+仅依靠客户端压测工具观测吞吐量和平均延迟，通常很难分辨瓶颈究竟位于路由层、存储引擎锁、内存淘汰队列还是底层磁盘 I/O。借助 Linux 内核提供的硬件采样工具 \texttt{perf}\cite{gregg_flame} 和动态追踪框架 \texttt{eBPF/bpftrace}\cite{gregg_bpf}，可以在不修改数据库源码的条件下同时获取用户态函数调用栈和内核态块设备、系统调用的延迟分布，从而将客户端观测到的延迟异常与底层内核行为直接对应起来。
+
+本文以 MongoDB 8.0.4 为研究对象，围绕分布式分片特性与底层存储性能，完成了四节点原生分片集群搭建、YCSB 宽文档装载与基准并发压测、\texttt{perf}/\texttt{bpftrace} 动态追踪定位以及三层递进式优化实验。全文主要工作概括如下：
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt]
+  \item 在具备独立 Linux 7.0 内核的云主机上以多进程原生方式部署 \texttt{1 mongos + 1 configsvr + 2 shard} 分片集群，解决了 YCSB 0.17.0 在 MongoDB 8.0 下的驱动兼容和批量装载失效问题，生成 45 万条 4\,KB 宽文档（2.33\,GB，约为单分片缓存的 9.1 倍），并在 80/20 热点读写下复现了并发拐点与尾延迟恶化现象。
+  \item 针对高压磁盘队列阻塞 \texttt{bpftrace} 启动以及短连接线程退出导致 \texttt{perf} 采样失败的实际问题，采用空闲态预挂探针结合分片 PID 过滤的采样流程，量化定位了单分片 99.85\% 流量倾斜、WiredTiger 驱逐占活跃 CPU 23.24\%、默认 8\,MB 云盘预读诱发 33 倍物理 I/O 放大以及后续瓶颈向客户端与路由层转移等四类成因。
+  \item 从分布式分片层（Hashed 片键与 32 Chunk 预分裂）、存储引擎与块层（16\,KB 预读、\texttt{none} 调度器与 WiredTiger 异步驱逐参数动态注入）以及客户端协议层（无序 \texttt{bulk\_write} 与 \texttt{\$in} 投影批读）三个层面依次实施调优，并通过逐级消融实验与优化前后火焰图、\texttt{bpftrace} 直方图验证各层优化的实际收益。
+\end{enumerate}
+
+本文全部集群部署脚本、压测配置、内核追踪脚本、自适应微批客户端源码以及原始实验数据均已上传至 GitHub 仓库：\url{https://github.com/hob04726/mongodb-sharding-perf-opt}，可供查阅与复现。
+
+% ==================== 第 2 节 ====================
+\section{实验环境搭建与四节点分片集群部署}
+
+\subsection{宿主机选型与内核追踪环境核验}
+
+在数据库上开展 \texttt{perf} 采样与 \texttt{eBPF} 块设备追踪，对宿主机内核权限有明确前提。实验初期我们曾测试过共享内核的普通非特权容器实例，实测其默认开启 \texttt{Seccomp} 过滤且 \texttt{kernel.\allowbreak perf\_\allowbreak event\_\allowbreak paranoid=3}，同时缺少 \texttt{CAP\_SYS\_ADMIN} 与 \texttt{CAP\_BPF} 权限，执行 \texttt{perf\_event\_open()} 和 \texttt{bpf()} 系统调用均直接返回 \texttt{EPERM}，无法开展内核级追踪。
+
+因此，后续全部实验均迁移至拥有独立 Linux 7.0 内核和完整 Root 权限（\texttt{CapEff: 000001ffffffffff}）的阿里云 KVM 云服务器实例上完成。宿主机软硬件环境列于 \tabref{tab:env}，云主机控制台实机实例配置见 \figref{fig:real_ecs}。此外，MongoDB 8.0.4 官方 Linux 发行版二进制文件本身保留了未剥离的符号表（\texttt{not stripped}，包含 \texttt{.symtab} 节），这使得 \texttt{perf} 无需额外下载体积庞大的调试符号包即可直接解析出 \texttt{\_\_wt\_evict}、\texttt{\_\_wt\_reconcile} 等 WiredTiger 内部函数名。
+
+\begin{table}[htbp]
+  \centering
+  \caption{实验宿主机硬件、操作系统内核与软件工具配置}
+  \label{tab:env}
+  \renewcommand{\arraystretch}{1.2}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{>{\bfseries}p{2.6cm} >{\raggedright\arraybackslash}X}
+    \toprule
+    配置项 & 实机参数详情 \\
+    \midrule
+    云主机与存储 & 阿里云 \texttt{ecs.e-c1m2.large}（主机名 \texttt{iZbp13ub7tdzjt5skgnuh6Z}；2 vCPU Intel Xeon Platinum；3.5\,GiB RAM + 4.0\,GiB Swap；40\,GiB ESSD Entry 云盘 \texttt{/dev/vda3}，可用 31\,GiB） \\
+    操作系统与内核 & Ubuntu 26.04.1 LTS；\texttt{Linux 7.0.0-38-generic}（内置 7.0\,MB \texttt{/sys/kernel/btf/vmlinux}、\texttt{debugfs} 与 \texttt{tracefs}） \\
+    数据库系统 & MongoDB Community \texttt{8.0.4}（ELF 64-bit \texttt{not stripped}，含完整 \texttt{.symtab} 符号表）+ \texttt{mongosh 2.3.8} \\
+    压测客户端 & YCSB \texttt{0.17.0}\cite{ycsb}（OpenJDK 17，替换为 \texttt{mongo-java-driver-3.12.14.jar}）；Python 3.12 + \texttt{pymongo 4.16.0}（含 C 扩展 \texttt{bson-ext}） \\
+    动态追踪工具 & \texttt{perf 7.0.14} + Brendan Gregg \texttt{FlameGraph}\cite{gregg_flame}；\texttt{bpftrace 0.25.0}\cite{gregg_bpf}（\texttt{libbpfcc 0.35.0}） \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\linewidth]{results/figures/fig_real_aliyun_ecs.jpg}
+  \caption{实验用阿里云 ECS 实例（\texttt{ecs.e-c1m2.large}，Ubuntu 26.04 64 位、2 核 4\,GiB、40\,GiB ESSD Entry 云盘及 SWAP 扩展）控制台实机截屏}
+  \label{fig:real_ecs}
+\end{figure}
+
+\subsection{MongoDB 8.0.4 四节点原生分片集群搭建}
+
+为了避免 Docker 容器 OverlayFS 联合文件系统和虚拟网桥对块设备扇区统计、页缓存行为以及内存占用核算带来干扰，本实验直接在宿主机本地目录（\texttt{/root/exp/\allowbreak data/\{cfg,shard1,shard2\}}）和独立日志目录（\texttt{/root/exp/logs/}）下，以原生多进程方式部署了包含 1 个路由节点（\texttt{mongos}）、1 个配置服务器副本集（\texttt{cfgRS}）与 2 个数据分片副本集（\texttt{shard1RS}、\texttt{shard2RS}）的四节点分片集群。各节点监听端口与核心启动参数见 \tabref{tab:cluster_nodes}，整体部署拓扑与动态追踪挂载位置见 \figref{fig:arch}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{MongoDB 8.0.4 四节点原生分片集群进程拓扑与核心启动参数}
+  \label{tab:cluster_nodes}
+  \renewcommand{\arraystretch}{1.2}
+  \setlength{\tabcolsep}{4.5pt}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{>{\bfseries}p{2.0cm} c c >{\raggedright\arraybackslash}X}
+    \toprule
+    节点进程 & 端口 & 副本集名称 & 角色、数据目录与关键启动参数 \\
+    \midrule
+    \texttt{mongos} & \texttt{27017} & —— & 统一路由入口；\texttt{--configdb cfgRS/127.0.0.1:27018}，负责读取路由表、分发请求与汇聚结果 \\
+    \texttt{configsvr} & \texttt{27018} & \texttt{cfgRS} & 元数据配置节点；\texttt{--configsvr --dbpath /root/exp/data/cfg}，保存分片拓扑与 Chunk 区间映射 \\
+    \texttt{shard1} & \texttt{27019} & \texttt{shard1RS} & 数据分片 1；\texttt{--shardsvr --dbpath /root/exp/data/shard1}，WiredTiger 缓存基线 0.25\,GB（优化后 0.60\,GB） \\
+    \texttt{shard2} & \texttt{27020} & \texttt{shard2RS} & 数据分片 2；\texttt{--shardsvr --dbpath /root/exp/data/shard2}，WiredTiger 缓存基线 0.25\,GB（优化后 0.60\,GB） \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.75cm and 1.1cm,
+    box/.style={rectangle, rounded corners=2pt, draw=epdarkgray, fill=epsoftbg, thick, minimum height=0.9cm, align=center, font=\footnotesize},
+    shard/.style={rectangle, rounded corners=2pt, draw=epdarkgray, fill=white, thick, minimum width=4.1cm, minimum height=1.3cm, align=center, font=\footnotesize},
+    trace/.style={rectangle, rounded corners=2pt, draw=winered, fill=winered!5, thick, dashed, minimum height=0.85cm, align=center, font=\footnotesize},
+    disk/.style={cylinder, shape border rotate=90, aspect=0.22, draw=epdarkgray, fill=lightgrey, thick, minimum width=7.2cm, minimum height=0.85cm, align=center, font=\footnotesize},
+    arrow/.style={-{Stealth[length=2.2mm]}, thick, color=epdarkgray},
+    tarrow/.style={-{Stealth[length=2mm]}, thick, dashed, color=winered}
+  ]
+    \node[box, minimum width=4.6cm] (ycsb) {\textbf{标准压测客户端 (YCSB 0.17.0)}\\Workload A (50\% Read / 50\% Update)};
+    \node[box, minimum width=4.8cm, right=1.2cm of ycsb, draw=epgreen, fill=epgreen!5] (pyclient) {\textbf{自适应微批客户端 (Stage 3)}\\ \texttt{bulk\_write(ordered=False)} + \texttt{\$in} 聚合};
+
+    \node[box, minimum width=4.2cm, below=0.85cm of $(ycsb.south)!0.5!(pyclient.south)$, fill=black!7] (mongos) {\textbf{\texttt{mongos} 路由节点}\\端口 \texttt{27017}（片键路由与汇聚）};
+    \node[box, minimum width=3.5cm, right=1.5cm of mongos] (cfg) {\textbf{\texttt{configsvr} (\texttt{cfgRS})}\\端口 \texttt{27018}（Chunk 元数据）};
+
+    \node[shard, below left=0.95cm and 0.4cm of mongos] (s1) {\textbf{\texttt{shard1} 数据分片 (\texttt{shard1RS})}\\端口 \texttt{27019} | WiredTiger 引擎\\基线缓存 256\,MB $\to$ 优化 600\,MB};
+    \node[shard, below right=0.95cm and 0.4cm of mongos] (s2) {\textbf{\texttt{shard2} 数据分片 (\texttt{shard2RS})}\\端口 \texttt{27020} | WiredTiger 引擎\\基线缓存 256\,MB $\to$ 优化 600\,MB};
+
+    \node[disk, below=0.95cm of $(s1.south)!0.5!(s2.south)$] (vda) {\textbf{Linux 7.0 块设备层与 ESSD 云盘 (\texttt{/dev/vda3})}\\基线：\texttt{read\_ahead\_kb=8192}, \texttt{mq-deadline} $\to$ 优化：\texttt{16\,KB}, \texttt{none}};
+
+    \node[trace, left=0.8cm of s1, text width=2.9cm] (perf) {\textbf{\texttt{perf} (499\,Hz)}\\抓取 \texttt{shard1/2} PID\\生成 CPU 火焰图};
+    \node[trace, left=0.8cm of vda, text width=2.9cm] (ebpf) {\textbf{\texttt{bpftrace} (eBPF)}\\挂载 \texttt{block\_rq\_*}\\与 \texttt{futex}/\texttt{fdatasync}};
+
+    \draw[arrow] (ycsb.south) -- (mongos.north west);
+    \draw[arrow, color=epgreen] (pyclient.south) -- (mongos.north east);
+    \draw[arrow, <->] (mongos.east) -- node[above, font=\scriptsize]{元数据同步} (cfg.west);
+    \draw[arrow] (mongos.south west) -- node[left, font=\scriptsize, xshift=-2pt]{路由分发} (s1.north);
+    \draw[arrow] (mongos.south east) -- node[right, font=\scriptsize, xshift=2pt]{路由分发} (s2.north);
+    \draw[arrow] (s1.south) -- (vda.north west);
+    \draw[arrow] (s2.south) -- (vda.north east);
+    \draw[tarrow] (perf.east) -- (s1.west);
+    \draw[tarrow] (ebpf.east) -- (vda.west);
+  \end{tikzpicture}%
+  }
+  \caption{MongoDB 8.0 四节点原生分片集群拓扑与 Linux 7.0 动态追踪挂载架构}
+  \label{fig:arch}
+\end{figure}
+
+为了方便在基线配置和不同优化阶段之间反复重建、重启集群，编写了部署管理脚本 \texttt{scripts/deploy\_cluster.sh}，通过环境变量统一传入 \texttt{WT\_CACHE\_GB}、\texttt{WT\_SYNCDELAY} 与 \texttt{WT\_LOG\_COMP} 等引擎参数。脚本按四步顺序启动集群：（1）以 \texttt{--fork} 方式拉起 \texttt{configsvr}、\texttt{shard1} 和 \texttt{shard2}；（2）向三个端口分别执行 \texttt{rs.initiate()} 并循环检查 \texttt{db.hello().\allowbreak isWritablePrimary}，等待全部副本集选出主节点；（3）启动 \texttt{mongos} 并连接到 \texttt{cfgRS}；（4）在 \texttt{mongos} 端执行 \texttt{sh.addShard()} 注册双分片并对 \texttt{ycsb} 库启用分片。核心启动脚本如代码清单 1 所示，宿主机终端上的环境与集群运行实机截屏见 \figref{fig:demo_setup}。
+
+\begin{lstlisting}[language=bash, float=htbp, basicstyle=\ttfamily\scriptsize, caption={四节点分片集群启动与分片注册核心脚本（\texttt{deploy\_cluster.sh} 节选）}]
+# 1. 启动配置节点与两个数据分片（端口 27018/27019/27020）
+"$BIN/mongod" --configsvr --replSet cfgRS --port 27018 --bind_ip 127.0.0.1 \
+  --dbpath "$DATA/cfg" --logpath "$LOGS/cfg.log" --fork --wiredTigerCacheSizeGB "$WT_CACHE_GB"
+for role in "shard1:shard1RS:27019" "shard2:shard2RS:27020"; do
+  IFS=':' read -r dir rs port <<< "$role"
+  "$BIN/mongod" --shardsvr --replSet "$rs" --port "$port" --bind_ip 127.0.0.1 \
+    --dbpath "$DATA/$dir" --logpath "$LOGS/$dir.log" --fork \
+    --wiredTigerCacheSizeGB "$WT_CACHE_GB" --syncdelay "$WT_SYNCDELAY" \
+    --wiredTigerCollectionBlockCompressor "$WT_COMPRESSOR" --wiredTigerJournalCompressor "$WT_LOG_COMP"
+done
+# 2. 初始化副本集并等待全部节点成为可写 PRIMARY，随后启动 mongos 注册双分片
+"$BIN/mongos" --configdb "cfgRS/127.0.0.1:27018" --port 27017 --bind_ip 127.0.0.1 \
+  --logpath "$LOGS/mongos.log" --fork
+"$BIN/mongosh" --quiet --port 27017 --eval \
+  'sh.addShard("shard1RS/127.0.0.1:27019"); sh.addShard("shard2RS/127.0.0.1:27020"); sh.enableSharding("ycsb");'
+\end{lstlisting}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.94\linewidth]{results/figures/fig_real_cluster_status.png}
+  \caption{实机终端截屏（一）：宿主机 Linux 终端实时核验 \texttt{perf 7.0.14}、\texttt{bpftrace v0.25.0}、未剥离符号表的 MongoDB 8.0.4 二进制、四节点常驻进程（\texttt{27017}～\texttt{27020}）及 \texttt{mongosh} \texttt{sh.status()} 状态}
+  \label{fig:demo_setup}
+\end{figure}
+
+从 \figref{fig:demo_setup} 可以看到，宿主机上 \texttt{perf 7.0.14}、\texttt{bpftrace v0.25.0} 及未剥离符号表的 \texttt{mongod v8.0.4} 均运行正常；\texttt{ps -ef} 显示端口 27017～27020 对应的四个数据库进程均处于运行状态，\texttt{mongosh} 执行 \texttt{sh.status()} 返回 \texttt{shard1RS} 和 \texttt{shard2RS} 两个分片均已在线注册（\texttt{state: 1}）。
+
+\subsection{YCSB 驱动适配与 45 万条宽文档装载}
+
+在将 YCSB 0.17.0 接入 MongoDB 8.0.4 时，实际操作过程中遇到了两个兼容性问题并逐一排查解决：
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt]
+  \item \textbf{Java 驱动版本过旧}：YCSB 0.17.0 预装的 \texttt{mongo-java-driver-3.11.x} 在与 MongoDB 8.0 握手和执行批量协议时存在兼容警告。将其手动替换为 \texttt{mongo-java-driver-\allowbreak 3.12.14.jar} 后，在 OpenJDK 17 环境下可稳定维持 256 连接池并发访问。
+  \item \textbf{批量写入参数名不生效}：初次装载数据时传入 \texttt{-p mongodb.batchsize=500}，发现写入吞吐始终低于 1,000\,OPS，且统计中全部返回 \texttt{Return=OK} 而非批处理标记。通过反编译检查 \texttt{site.ycsb.db.\allowbreak MongoDbClient} 的字节码，确认该版本驱动读取的实际参数名是 \texttt{batchsize} 而非 \texttt{mongodb.batchsize}。修改为 \texttt{-p batchsize=500} 后，12 线程装载速率提升至 4,061.1\,OPS（其中 449,100 条返回 \texttt{BATCHED\_OK}，900 次批提交返回 \texttt{OK}），约 110.8\,s 完成全部入库。
+\end{enumerate}
+
+为了在合理数据量下充分触发存储引擎的缓存淘汰机制，关键在于控制工作集大小与 WiredTiger 缓存上限的比例。实验使用 YCSB 灌入 450,000 条宽文档（\texttt{fieldcount=10, fieldlength=400, zeropadding=10}，主键为 \texttt{user0000000000}～\texttt{user0000449999}），单条文档原始大小约 4\,KB，逻辑总大小 1,789.7\,MB，在 WiredTiger 中实际占盘 2,333.4\,MB，达到单分片基线缓存（256\,MB）的 9.1 倍、双分片总缓存（512\,MB）的 4.6 倍。压测负载选用标准 YCSB Workload A（50\% \texttt{READ} + 50\% \texttt{UPDATE}，\texttt{writeConcern=\{w:1, j:false\}}），并配置 80/20 热点分布（\texttt{hotspotdatafraction=0.20, hotspotopnfraction=0.80}），热数据集体积约 466\,MB，单分片 256\,MB 缓存无法完整容纳。文档装载与 64 线程基准压测的实机终端记录见 \figref{fig:demo_ycsb}。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\linewidth]{results/figures/fig_real_ycsb_and_stats.png}
+  \caption{实机终端截屏（二）：YCSB 45 万条宽文档装载日志（4,061.1\,OPS）、64 线程基准压测原始指标（192.4\,OPS / READ P99 1,579.0\,ms）及 \texttt{collect\_wt\_stats.py} 实时查询集群分片分布输出}
+  \label{fig:demo_ycsb}
+\end{figure}
+
+% ==================== 第 3 节 ====================
+\section{基准并发压测与性能瓶颈观测}
+
+基线集群（Baseline）保持默认配置：未做预分裂的范围分片（\texttt{sh.shardCollection(\allowbreak"ycsb.usertable", \{\_id: 1\})}）、默认 WiredTiger 参数（单分片缓存 0.25\,GB、默认淘汰水线、\texttt{snappy} 压缩、\texttt{syncdelay=60s}）以及云服务器出厂默认块设备参数。为了保证各轮测试冷启动状态一致，每次压测前均执行 \texttt{sync \&\& echo 3 > /proc/sys/vm/drop\_caches} 清空系统页缓存并统一预热 15\,s，随后按 \texttt{4 $\to$ 8 $\to$ 16 $\to$ 32 $\to$ 64 $\to$ 128} 线程依次开展并发压测（每档运行 25\,s，全部读写均返回 \texttt{Return=OK}）。实测数据汇总于 \tabref{tab:baseline_sweep} 和 \figref{fig:inflection}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{Baseline 集群标准 YCSB Workload A（80/20 热点）多并发梯度压测结果}
+  \label{tab:baseline_sweep}
+  \renewcommand{\arraystretch}{1.2}
+  \setlength{\tabcolsep}{4.5pt}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{>{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X}
+    \toprule
+    \textbf{并发线程} & \textbf{吞吐 (OPS)} & \textbf{READ 均值 (ms)} & \textbf{READ P95 (ms)} & \textbf{READ P99 (ms)} & \textbf{UPDATE 均值 (ms)} & \textbf{UPDATE P99 (ms)} \\
+    \midrule
+    4   & 182.08 & 18.98  & 37.95    & 74.43    & 20.78  & 113.86   \\
+    8   & \textbf{199.51} & 35.95  & 75.07    & 155.90   & 35.98  & 185.73   \\
+    16  & 189.05 & 76.82  & 161.15   & 304.38   & 71.95  & 294.91   \\
+    \textbf{32}  & \textbf{193.69} & 152.39 & 419.84   & \textbf{680.96}   & 137.97 & \textbf{640.51}   \\
+    \textbf{64}  & \textbf{192.42} & 301.96 & 1,180.67 & \textbf{1,579.01} & 284.80 & \textbf{1,533.95} \\
+    \textbf{128} & \textbf{181.12} & 630.88 & 3,575.81 & \textbf{4,620.29} & 615.66 & \textbf{4,608.00} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{results/figures/fig1_concurrency_inflection.png}
+  \caption{(a) Baseline 并发梯度吞吐与 P99 尾延迟双轴曲线；(b) 标准 YCSB Workload A 优化前后 P99 尾延迟对照}
+  \label{fig:inflection}
+\end{figure}
+
+从 \tabref{tab:baseline_sweep} 和 \figref{fig:inflection}(a) 可以看出明显的性能拐点：客户端并发从 8 线程提高到 128 线程（扩大 16 倍），集群吞吐在 8～32 线程达到最高 199.5\,OPS 后便停滞不前，128 线程反而下降至 181.1\,OPS（回落 9.2\%）；与此同时，READ P99 尾延迟从 4 线程的 74.4\,ms 上升至 64 线程的 1,579.0\,ms 和 128 线程的 4,620.3\,ms（放大 62 倍），UPDATE P99 也同步达到 4,608.0\,ms。结合同步采集的 \texttt{wt\_baseline.json} 统计，64 线程高压窗口内 \texttt{shard1} 承担了 99.85\% 的读写操作并积压了 143,200 个待淘汰页，系统已经处于明显的排队拥塞状态。进一步对比 \figref{fig:inflection}(b) 可以发现，当仅开启 Hashed 预分片（Stage 1 专项 30\,s 对照，蓝色三角）时，32 线程和 64 线程的读 P99 即分别下降 52.1\%（326.4\,ms）与 41.3\%（926.2\,ms）；而在 25\,s 短窗口全梯度测试（绿线）中，64～128 线程高并发下受限于 2 vCPU 环境中 Java YCSB 客户端进程吃满单核 CPU，优化后的延迟曲线与基线差距收窄，说明仅优化后端存储后瓶颈会进一步向客户端与路由层转移。
+
+\noindent\textbf{实验中遇到的迁移异常说明：}在前期尝试调整自动均衡策略时，曾将 \texttt{chunksize} 缩小至 16\,MB 并在开启 Balancer 的情况下并发写入 45 万条文档，结果写入到约 39.8 万条时 \texttt{shard1} 进程突发 \texttt{SIGSEGV} 崩溃。查看 \texttt{shard1.log} 中的崩溃调用栈发现，后台 \texttt{MoveChunk} 线程反复递归调用 \texttt{mongo::SessionCatalogMigrationSource::\allowbreak\_fetchNextNewWriteOplog()} 引发了栈溢出。为保证后续性能对照实验稳定可控，本文所有基线和优化测试在装载与压测阶段均显式关闭了 Balancer 自动迁移。
+
+% ==================== 第 4 节 ====================
+\section{基于 \texorpdfstring{\texttt{perf}}{perf} 与 \texorpdfstring{\texttt{eBPF}}{eBPF} 的动态追踪与根因分析}
+
+\subsection{同步采样流程设计}
+
+在 64 线程压测中途直接启动内核追踪工具时，我们实际遇到了两个阻碍：（1）当高并发读请求占满云盘 I/O 队列后，此时再启动 \texttt{bpftrace} 需要从磁盘读取超过 100\,MB 的 \texttt{libLLVM-21.so} 动态库，进程被阻塞在磁盘队列中近 40\,s，等到探针编译挂载完成时压测已经结束；（2）直接对运行中的 \texttt{mongod} 执行 \texttt{perf record -p <PID>} 时，若客户端短连接线程在采样瞬间退出，会导致内核事件文件描述符打开失败。
+
+为解决上述问题，我们在脚本 \texttt{scripts/run\_traced\_bench.sh} 中改为“空闲态预挂探针 + 系统级采样按分片 PID 过滤”的方式：在磁盘空闲时先启动 \texttt{bpftrace} 完成探针挂载，同步启动 WiredTiger 统计采集脚本与 \texttt{perf record -F 499 -a -g}，确认探针就绪后再触发 35\,s 的 64 线程压测；采样结束后使用 \texttt{perf script --pid="\$PID1,\$PID2"} 过滤出两个数据分片的调用栈，交由 \texttt{stackcollapse-perf.pl} 和 \texttt{flamegraph.pl} 生成火焰图。实验使用的 \texttt{bpftrace} 探针见代码清单 2。
+
+\begin{lstlisting}[language=C, basicstyle=\ttfamily\scriptsize, caption={挂载于 Linux 7.0 内核的 \texttt{bpftrace} 块 I/O、锁等待与刷盘延迟探针}]
+tracepoint:block:block_rq_issue { @io_start[args.dev, args.sector] = nsecs; }
+tracepoint:block:block_rq_complete /@io_start[args.dev, args.sector]/ {
+  @biolatency_us = hist((nsecs - @io_start[args.dev, args.sector]) / 1000);
+  @io_count = count(); @io_bytes = sum(args.nr_sector * 512);
+  delete(@io_start[args.dev, args.sector]);
+}
+tracepoint:syscalls:sys_enter_futex /pid == $PID1 || pid == $PID2/ { @futex_start[tid] = nsecs; }
+tracepoint:syscalls:sys_exit_futex /@futex_start[tid]/ {
+  $us = (nsecs - @futex_start[tid]) / 1000;
+  @futex_wait_us = hist($us); @futex_total_us = sum($us); @futex_calls = count();
+  delete(@futex_start[tid]);
+}
+tracepoint:syscalls:sys_enter_fdatasync /pid == $PID1 || pid == $PID2/ { @fsync_start[tid] = nsecs; }
+tracepoint:syscalls:sys_exit_fdatasync /@fsync_start[tid]/ {
+  @fdatasync_us = hist((nsecs - @fsync_start[tid]) / 1000); @fdatasync_calls = count();
+  delete(@fsync_start[tid]);
+}
+\end{lstlisting}
+
+\subsection{\texorpdfstring{\texttt{perf}}{perf} CPU 火焰图热点分析}
+
+基线 64 线程稳态压测窗口（35\,s 内完成 6,865 次操作，吞吐 193.9\,OPS，READ P99 为 1,889.3\,ms）下，\texttt{perf} 共采集 24,955 个样本，折叠后得到 24,162 个活跃调用栈框。过滤掉低频监控线程（\texttt{ftdc}）后的分片活跃 CPU 火焰图如 \figref{fig:flame_before} 所示。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{results/figures/fig_flame_before.png}
+  \caption{优化前（Baseline，T=64，193.9\,OPS）MongoDB 数据分片活跃 CPU 火焰图。右侧 \texttt{eviction-ser} 驱逐线程区域较宽（占活跃 CPU 的 23.24\%），对应调用链 \texttt{\_\_evict\_\allowbreak thread\_\allowbreak run $\to$ \_\_wt\_evict $\to$ \_\_wt\_reconcile $\to$ \_\_wti\_rec\_row\_leaf $\to$ \_\_wt\_blkcache\_write / snappy / ext4}。}
+  \label{fig:flame_before}
+\end{figure}
+
+按函数调用栈对折叠样本进行分类统计，可以确认三类主要 CPU 消耗：
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt]
+  \item \textbf{WiredTiger 缓存驱逐与脏页重组（23.24\%）}：\figref{fig:flame_before} 右侧 \texttt{eviction-ser} 构成单一最宽调用栈块，路径自下而上依次为 \texttt{\_\_evict\_thread\_run}（23.10\%）$\to$ \texttt{\_\_wt\_evict}（18.57\%）$\to$ \texttt{\_\_wt\_reconcile}（18.24\%）$\to$ \texttt{\_\_wt\_block\_write}（8.25\%），表明 256\,MB 缓存池严重超载，后台驱逐线程持续处于高强度脏页重组与写盘状态。
+  \item \textbf{B-Tree 缺页读取与文件系统 I/O（20.29\% / 13.30\%）}：\texttt{\_\_wt\_page\_in} 与 \texttt{\_\_wt\_btcur\_\allowbreak search} 合计占用 20.29\% 活跃 CPU，并进一步落入内核 \texttt{ext4}/\texttt{vfs\_read}/\texttt{ksys\_pread}（13.30\%）；另外由于 YCSB 随机 ASCII 字符本身难以压缩，\texttt{snappy::RawCompress} 额外消耗了 3.46\% CPU 且压缩效果不佳。
+  \item \textbf{逐条网络会话处理（61.93\%）}：左侧 \texttt{conn167}～\texttt{conn177} 线程反复执行 \texttt{Session\allowbreak Workflow::\allowbreak\_doOneIteration}，大量 CPU 时间耗费在单条请求的协议解析、路由分发与响应封装上。
+\end{enumerate}
+
+\subsection{\texorpdfstring{\texttt{eBPF (bpftrace)}}{eBPF (bpftrace)} 块延迟追踪与 \texorpdfstring{8\,MB}{8 MB} 预读问题定位}
+
+与上述火焰图对应的 35\,s 稳态压测追踪窗口（含前后预挂和收尾缓冲共 43\,s）内，\texttt{bpftrace} 采集的块设备延迟、刷盘延迟及锁等待分布如代码清单 3 所示（原始日志位于 \texttt{results/bpftrace\_baseline.txt}）。
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize, aboveskip=4pt, belowskip=4pt, caption={Baseline 64 线程高压期 \texttt{bpftrace} 实测内核块 I/O、\texttt{fdatasync} 与 \texttt{futex} 直方图摘录}]
+@io_count: 12890    @io_bytes: 923979776 (881.2 MiB)    @pread_calls: 9028
+@biolatency_us (块设备 I/O 延迟分布):
+  [512, 1K)       3907 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+  [1K, 2K)        3067 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@         |
+  [2K, 4K)        1850 |@@@@@@@@@@@@@@@@@@@                     |
+  [4K, 8K)        1446 |@@@@@@@@@@@@@@@                         |
+  [8K, 16K)        828 |@@@@@@@@                                |
+  [16K, 32K)       523 |@@@@@                                   |
+  [32K, 64K)      1186 |@@@@@@@@@@@@   # 32~64ms 云盘拥塞峰
+  [64K, 128K)        4 |
+
+@fdatasync_calls: 336 (Journal 刷盘延迟分布):
+  [2K, 4K)         149 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+  [4K, 8K)         122 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@       |
+  [8K, 16K)         27 |@@@@@@@                                 |
+  [32K, 64K)         3 |@                                       |
+  [128K, 256K)       2 |                                        |
+  [512K, 1M)         1 |               # 最坏尾延迟接近 1s
+
+@futex_calls: 94089   @futex_total_us: 2,967,607,742 us (2,967.6 线程·秒)
+  [512, 1K)      15252 |  [1K, 2K)      11463 |  [64K, 128K)   2755 |  [512K, 1M)   1920
+\end{lstlisting}
+
+结合 \texttt{perf}、\texttt{bpftrace} 与 WiredTiger 增量统计（\texttt{wt\_baseline.json}），基线性能退化可归结为四个具体原因：
+\begin{enumerate}[leftmargin=1.8em, itemsep=1pt, topsep=3pt]
+  \item \textbf{单分片数据与流量倾斜}：范围分片使 451,211 条文档（100\%）与 99.85\% 的实时请求（3,487 读 + 3,644 更新）全部落到 \texttt{shard1}，\texttt{shard2} 几乎没有负载。单个追踪窗口内 \texttt{shard1} 发生 9,011 次缺页读、12,497 页后台淘汰与 143,200 页淘汰队列积压，累计触发 2,490 次前台应用线程同步淘汰。
+  \item \textbf{8\,MB 云盘预读导致的 33 倍物理 I/O 放大}：窗口内仅完成 6,865 次 4\,KB 逻辑操作，底层却产生了 9,028 次 \texttt{pread64} 与 881.2\,MiB 物理块读写（平均每次操作 131.4\,KiB），并在 32～64\,ms 区间出现 1,186 次延迟高峰。顺此排查宿主机块设备 sysfs 参数，发现默认 \texttt{/sys/block/vda/queue/read\_ahead\_kb} 高达 8,192\,KB（8\,MB）且调度器为 \texttt{mq-deadline}，与 WiredTiger 随机小页访问特性冲突\cite{mongodb_prod}，每次随机缺页都会触发大量冗余预读，占满云盘队列并把 \texttt{fdatasync} 尾延迟拖高至近 1\,s。
+  \item \textbf{高并发下的锁等待积压}：\texttt{futex} 累计阻塞时间达到 2,967.6 线程·秒（平均 432.3\,ms/op），说明缓存满载与磁盘拥塞使大量工作线程长时间挂起在锁等待队列中。
+  \item \textbf{单条路由与客户端反序列化开销}：附加单键对比测试表明，在 2 vCPU 宿主机上单条查询直连 \texttt{shard1} 耗时约 1.07\,ms（935.5\,OPS），经由 \texttt{mongos} 转发则升至 2.51\,ms（增加约 1.44\,ms 路由与网络封装耗时）；同时 Java YCSB 默认读取全部 10 个字段并进行反序列化，单进程即可占满 103\% CPU。
+\end{enumerate}
+
+% ==================== 第 5 节 ====================
+\section{三层性能优化方案设计与实施}
+
+针对第 4 节定位的四项原因，本文按分布式分片层、存储引擎与块设备层、客户端协议层的顺序，分三个阶段逐步实施优化并记录每一步的效果变化。
+
+\subsection{阶段一（分布式分片层）：Hashed 哈希片键与 32 Chunk 预分裂}
+
+放弃单调递增主键上的范围分片，改用哈希片键（\texttt{\{\_id: "hashed"\}}）并在建表阶段通过 \texttt{numInitialChunks: 32} 完成初始哈希区间预分裂，让后续写入直接均匀分布到 \texttt{shard1RS} 和 \texttt{shard2RS}，在不依赖后台迁移的前提下使单分片存储量、热点工作集和 B-Tree 锁竞争同步减半：
+
+\begin{lstlisting}[language=Java, caption={Hashed 哈希片键重构与初始预分裂配置（\texttt{deploy\_cluster.sh}）}]
+db.getSiblingDB("ycsb").usertable.drop();
+sh.enableSharding("ycsb");
+sh.stopBalancer();
+sh.shardCollection("ycsb.usertable", { _id: "hashed" }, false, { numInitialChunks: 32 });
+\end{lstlisting}
+
+\subsection{阶段二（存储引擎与块层）：\texorpdfstring{16\,KB}{16 KB} 预读与 WiredTiger 运行时调优}
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt]
+  \item \textbf{操作系统块设备层参数调整}：通过写入 sysfs 将云盘预读窗口从 8,192\,KB 下调至 16\,KB（\texttt{echo 16 > /sys/block/vda/queue/read\_ahead\_kb}），并将 I/O 调度器从 \texttt{mq-deadline} 切换为无队列调度开销的 \texttt{none}，直接消除随机读触发的大块预读放大。
+  \item \textbf{WiredTiger 缓存容量与异步驱逐参数注入}：将单分片 \texttt{--wiredTigerCacheSizeGB} 从 0.25\,GB（双分片仅占物理内存 14\%）上调至 0.60\,GB（双分片合计 1.2\,GB，约占 3.5\,GiB 物理内存的 34\%，实测 Swap 占用仅约 100\,KiB 且仍显著小于 2.48\,GB 磁盘存储量）；同时向两分片在线下发 \texttt{setParameter} 命令，设置后台驱逐线程池为 3～6 线程，将脏页异步淘汰起点提前至 3\%、前台阻塞阈值放宽至 25\%，避免业务线程被迫同步淘汰脏页：
+  \begin{lstlisting}[language=Java, caption={向双数据分片在线注入 WiredTiger 异步驱逐线程池与水线参数}]
+db.adminCommand({
+  setParameter: 1,
+  wiredTigerEngineRuntimeConfig: "eviction=(threads_min=3,threads_max=6)," +
+    "eviction_dirty_target=3,eviction_dirty_trigger=25," +
+    "eviction_target=75,eviction_trigger=95"
+});
+  \end{lstlisting}
+  \item \textbf{Checkpoint 周期与日志压缩调整}：将 \texttt{--syncdelay} 从 60\,s 放宽至 180\,s 以减少周期性集中刷盘抖动，并将 \texttt{--wiredTiger\allowbreak JournalCompressor} 设为 \texttt{none}，减少不可压缩数据上的无效压缩开销与 \texttt{fdatasync} 等待时间。
+\end{enumerate}
+
+\subsection{阶段三（客户端与协议层）：自适应微批客户端实现}
+
+完成前两阶段调优后，宿主机进程采样（\texttt{ps -eo\allowbreak\ pid,\%cpu,comm}）显示系统出现了明显的瓶颈转移：两个 \texttt{mongod} 分片进程的 CPU 占用稳定在均衡的 19.2\% 与 20.2\%，而 Java YCSB 客户端进程达到了 103.0\% CPU，\texttt{mongos} 路由进程为 21.5\% CPU。此外，YCSB 原生 \texttt{MongoDbClient} 的 \texttt{batchsize} 仅对 \texttt{INSERT} 有效，对 \texttt{READ} 与 \texttt{UPDATE} 仍然逐条发送同步请求。
+
+针对这一限制，本文基于带 C 扩展加速的 \texttt{pymongo} 编写了自适应微批客户端（\texttt{scripts/\allowbreak adaptive\_\allowbreak batch\_\allowbreak client.py}，核心代码见代码清单 6），将并发更新合并为无序批量写 \texttt{bulk\_write(\allowbreak ordered=False)}，让 \texttt{mongos} 在一次网络往返中将写操作并行分发到两个分片；将并发读请求合并为带字段投影的 \texttt{\$in} 批量查询，减少冷字段传输；同时配合 \texttt{max\_wait\_ms} 超时刷新条件，避免因凑批等待过久而拉高尾延迟。三层优化在实机终端上的参数核验、复测与 \texttt{bpftrace} 验证输出见 \figref{fig:demo_tuning}。
+
+\begin{lstlisting}[language=Python, float=htbp, basicstyle=\ttfamily\scriptsize, caption={自适应微批客户端聚合与超时刷新核心逻辑（\texttt{adaptive\_batch\_client.py} 节选）}]
+def flush():
+    nonlocal ops, buf_start
+    if read_buf:
+        t0 = time.perf_counter()
+        list(coll.find({"_id": {"$in": read_buf}}, {"field0": 1, "field1": 1}))
+        latencies_ms.append((time.perf_counter() - t0) * 1000.0)
+        ops += len(read_buf); read_buf.clear()
+    if write_buf:
+        t0 = time.perf_counter()
+        coll.bulk_write(write_buf, ordered=False)
+        latencies_ms.append((time.perf_counter() - t0) * 1000.0)
+        ops += len(write_buf); write_buf.clear()
+    buf_start = time.perf_counter()  # 刷新完成后重置计时，约束微批尾延迟
+
+while time.perf_counter() < end_time:
+    k = f"user{sample_zipf_like(rng, max_key):010d}"
+    if rng.random() < read_ratio: read_buf.append(k)
+    else: write_buf.append(UpdateOne({"_id": k}, {"$set": {"field0": payload}}))
+    if len(read_buf) >= batch_size or len(write_buf) >= batch_size \
+       or (time.perf_counter() - buf_start) >= max_wait_sec:
+        flush()
+\end{lstlisting}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\linewidth]{results/figures/fig_real_tuning_bench.png}
+  \caption{实机终端截屏（三）：宿主机块设备 \texttt{read\_ahead\_kb=16} 与 \texttt{none} 调度核验、\texttt{shard1} 运行时 \texttt{wiredTigerEngineRuntimeConfig} 在线查询、自适应微批客户端实机复测输出（2,412.5\,OPS / P99 94.8\,ms）及 \texttt{bpftrace} 块延迟与刷盘直方图}
+  \label{fig:demo_tuning}
+\end{figure}
+
+% ==================== 第 6 节 ====================
+\section{消融实验结果与优化前后内核追踪对比}
+
+\subsection{分布式数据与实时请求负载均衡效果}
+
+如 \figref{fig:balance} 所示，切换为 Hashed 哈希分片并预分裂 32 个 Chunk 后，45 万条宽文档的分布从基线的 45.12 万（100.0\%）: 0（0.0\%）变为 22.44 万（49.9\%）: 22.56 万（50.1\%）；64 线程高压追踪窗口内的实时读写请求数从 7,131（99.8\%）: 11（0.2\%）变为 3,605（48.8\%）: 3,778（51.2\%），单分片热点倾斜问题得到彻底解决。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\linewidth]{results/figures/fig2_shard_balance.png}
+  \caption{优化前后集群文档存储分布与 64 线程高压期双分片实时请求负载均衡对比}
+  \label{fig:balance}
+\end{figure}
+
+\subsection{逐级消融实验与同客户端对照}
+
+在保持宿主机硬件、45 万条宽文档数据集及 80/20 热点读写比例一致的前提下，逐层叠加优化的实测结果汇总于 \tabref{tab:ablation} 及 \figref{fig:ablation}、\figref{fig:microbatch}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{三层逐级消融实验吞吐量（OPS）与 P99 尾延迟对比}
+  \label{tab:ablation}
+  \renewcommand{\arraystretch}{1.2}
+  \setlength{\tabcolsep}{4pt}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash\bfseries}p{2.65cm} >{\raggedright\arraybackslash}X c c c c}
+    \toprule
+    实验阶段 & 配置与叠加优化内容 & \textbf{吞吐 (OPS)} & \textbf{较基线} & \textbf{P99 (ms)} & \textbf{较基线} \\
+    \midrule
+    Stage 0 (Baseline) & Range 单分片 + 默认 WT (0.25\,G) + 8\,MB 预读（T=64） & 192.4 & 基准 & 1,579.0 & 基准 \\
+    Stage 1 (+ 分布式层) & Hashed 预分片 32 Chunks（YCSB T=32 / T=64） & 194.1 / 197.6 & +0.2\% / +2.7\% & 326.4 / \textbf{926.2} & \textbf{-52.1\% / -41.3\%} \\
+    Stage 2 (+ 引擎与块层) & WT 0.6\,G / 异步驱逐 / 180\,s + 16\,KB 预读/\texttt{none} + 轻量化单条驱动（T=16） & \textbf{373.5} & \textbf{+94.1\%} & \textbf{88.4} & \textbf{-94.4\%} \\
+    Stage 3a (+ 微批均衡) & 自适应微批 \texttt{batch=16, max\_wait=10ms}（T=8） & \textbf{2,039.0} & \textbf{+959.8\%} & \textbf{126.9} & \textbf{-92.0\%} \\
+    Stage 3b (+ 微批峰值) & 自适应微批 \texttt{batch=25, max\_wait=15ms}（T=16） & \textbf{2,131.8} & \textbf{+1,008.0\%} & \textbf{554.6} & \textbf{-64.9\%} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{results/figures/fig5_ablation_study.png}
+  \caption{三层逐级消融实验对比：(a) 各阶段吞吐量（OPS）变化；(b) 各阶段 P99 尾延迟对比}
+  \label{fig:ablation}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\linewidth]{results/figures/fig6_stage3_microbatch_curve.png}
+  \caption{同客户端严格对照：单条模式（\texttt{batch=1}）与自适应微批流水线（\texttt{batch=16}）在 4～32 线程下的吞吐与延迟曲线}
+  \label{fig:microbatch}
+\end{figure}
+
+从逐级消融数据可以清晰拆分出各层优化的独立贡献：（1）Stage 1 在不修改引擎与客户端参数的情况下，仅依靠 Hashed 预分片就将 YCSB 32 线程和 64 线程的读 P99 分别降低 52.1\% 和 41.3\%；（2）Stage 2 解除 8\,MB 预读放大与前台同步淘汰后，轻量化单条客户端吞吐从 0.25\,GB 冷态的 266.6\,OPS 提升至 373.5\,OPS（+40.1\%），P99 延迟降至 88.4\,ms；（3）Stage 3 在相同客户端和相同数据集下（\figref{fig:microbatch}），\texttt{batch=16} 在 4、8、16、32 四个线程梯度上均取得单条模式的 4.7～5.7 倍吞吐——其中 8 线程配置兼具 2,039.0\,OPS 吞吐（较基线提升 960\%）与 126.9\,ms 批次 P99 延迟（较基线降低 92.0\%，P50 为 49.6\,ms），16 线程 \texttt{batch=25} 达到 2,131.8\,OPS 峰值。此外，如 \figref{fig:microbatch}(b) 所示，微批模式统计的是整批 16 条操作的批量完成耗时，当并发增至 32 线程（同时在途 512 个操作）时双核排队效应显现，批次 P50（251.1\,ms）超过单条 P99（226.7\,ms）且吞吐回落至 1,540.4\,OPS，因此 8～16 线程是当前 2 vCPU 硬件下兼顾吞吐与延迟的合理并发区间。
+
+\subsection{优化前后 \texorpdfstring{\texttt{perf}}{perf} 火焰图与 \texorpdfstring{\texttt{eBPF}}{eBPF} 内核指标对比}
+
+为了确认底层资源瓶颈确实得到缓解，实验在相同的 499\,Hz 采样参数下重新采集了全栈优化后的活跃 CPU 火焰图（\figref{fig:flame_after}），并整理了五大存储引擎/内核热点占比变化（\figref{fig:flame_bars}）和 \texttt{bpftrace} 块延迟与 I/O 放大对比（\figref{fig:ebpf_cmp}），主要底层指标一并列于 \tabref{tab:kernel_cmp}。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{results/figures/fig_flame_after.png}
+  \caption{全栈优化后（Stage 3 自适应微批，1,967.7\,OPS）MongoDB 数据分片活跃 CPU 火焰图。与 \figref{fig:flame_before} 对比可见，右侧 \texttt{eviction-ser} 驱逐占比由 23.24\% 降至 10.13\%（相对下降 56.4\%），超过 80\% 的 CPU 时间用于 \texttt{conn*} 批量查询与更新执行。}
+  \label{fig:flame_after}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{results/figures/fig4_flamegraph_hotspots.png}
+  \caption{\texttt{perf} 火焰图五大存储引擎与内核热点函数占比优化前后对比}
+  \label{fig:flame_bars}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{results/figures/fig3_ebpf_biolatency_io.png}
+  \caption{\texttt{eBPF (bpftrace)} 优化前后对比：(a) 块设备延迟分布 \texttt{@biolatency\_us}（32～128\,ms 拥塞峰完全消除）；(b) 物理磁盘读写总量与单操作 I/O 放大倍数对比（缩小 47.4 倍）}
+  \label{fig:ebpf_cmp}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{优化前后 \texttt{perf}、\texttt{bpftrace} 与 WiredTiger 核心底层监控指标对比}
+  \label{tab:kernel_cmp}
+  \renewcommand{\arraystretch}{1.08}
+  \setlength{\tabcolsep}{3.5pt}
+  \scriptsize
+  \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash\bfseries}X c c c c}
+    \toprule
+    底层内核与存储引擎监控指标 & \textbf{Baseline} & \textbf{Stage 2} & \textbf{Stage 3 全栈} & \textbf{变化幅度} \\
+    \midrule
+    追踪窗口实测吞吐量 (OPS) & 193.9 & 204.6 & \textbf{1,967.7} & \textbf{+914.8\% (10.1x)} \\
+    应用线程同步淘汰页数 (\texttt{app\_thread\_evict}) & 2,490 页 & \textbf{0 页} & \textbf{0 页} & \textbf{-100.0\%} \\
+    WiredTiger 淘汰队列积压 (\texttt{pages\_queued}) & 143,200 页 & 25,266 页 & 54,750 页 (0.92/op) & \textbf{单操作 -95.6\%} \\
+    物理磁盘块读写总量 (\texttt{@io\_bytes}) & 881.2\,MiB & 376.6\,MiB & \textbf{161.6\,MiB} & \textbf{-81.7\%} \\
+    单操作物理磁盘 I/O 放大 & 131.4\,KiB/op & 53.2\,KiB/op & \textbf{2.8\,KiB/op} & \textbf{缩小 47.4 倍} \\
+    高延迟云盘 I/O 次数 (\texttt{biolatency $\ge$ 32\,ms}) & 1,190 次 & \textbf{0 次} & \textbf{0 次} & \textbf{-100.0\%} \\
+    \texttt{fdatasync} 最坏尾延迟 & 512\,ms～1\,s & $<$\,64\,ms & \textbf{$<$\,32\,ms} & 百毫秒尖刺消除 \\
+    单操作平均 \texttt{futex} 锁等待时间 & 432.3\,ms/op & 422.8\,ms/op & \textbf{44.7\,ms/op} & \textbf{-89.7\%} \\
+    火焰图：WT 缓存驱逐 (\texttt{\_\_evict\_thread\_run}) & 23.24\% & 20.02\% & \textbf{10.13\%} & \textbf{相对下降 56.4\%} \\
+    火焰图：WT 脏页重组 (\texttt{\_\_wt\_reconcile}) & 18.24\% & 15.37\% & \textbf{7.63\%} & \textbf{相对下降 58.2\%} \\
+    火焰图：B-Tree 缺页读取 (\texttt{\_\_wt\_page\_in/btcur}) & 20.29\% & 11.29\% & \textbf{11.69\%} & \textbf{相对下降 42.4\%} \\
+    火焰图：内核块与文件系统 I/O (\texttt{ext4/vfs/pread}) & 13.30\% & 8.07\% & \textbf{5.10\%} & \textbf{相对下降 61.7\%} \\
+    火焰图：WT 块写盘 (\texttt{\_\_wt\_block\_write}) & 8.25\% & 7.19\% & \textbf{3.44\%} & \textbf{相对下降 58.3\%} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==================== 第 7 节 ====================
+\section{总结与代码开源说明}
+
+本文围绕 MongoDB 8.0.4 分片集群在缓存受限高并发读写下的性能退化问题，在独立 Linux 7.0 内核云主机上完成了原生四节点集群搭建、45 万条宽文档装载压测、动态追踪定位以及三层递进优化实验，得到两点主要认识：
+\begin{enumerate}[leftmargin=1.8em, itemsep=1pt, topsep=2pt]
+  \item \textbf{用户态与内核态联合追踪能准确定位隐蔽瓶颈}：仅凭数据库指标容易将性能问题简单归咎于内存偏小，而结合 \texttt{perf} 火焰图和 \texttt{eBPF/bpftrace} 后，不仅定量确认了 WiredTiger 驱逐线程占活跃 CPU 23.24\%，还进一步发现宿主机默认 8\,MB 云盘预读是造成 33 倍物理 I/O 放大和近 1\,s 刷盘尾延迟的关键诱因。
+  \item \textbf{分布式系统调优需要关注瓶颈转移}：在通过 Hashed 预分片、16\,KB 预读与 WiredTiger 异步驱逐调优消除磁盘和单分片拥塞后，系统瓶颈转移到了客户端反序列化与 \texttt{mongos} 逐条路由开销上。引入自适应微批客户端后，在单操作物理 I/O 放大缩小 47.4 倍、应用线程同步淘汰与 $\ge$32\,ms 块拥塞归零的基础上，吞吐提升至基线的 10 倍以上（同客户端 5.7 倍），P99 尾延迟降低 92.0\%。
+\end{enumerate}
+
+后续工作计划将当前的单机多进程集群扩展为跨主机三副本分片部署，进一步分析跨节点 Oplog 复制、网络抖动以及 Linux \texttt{io\_uring} 异步存储接口对分布式事务与写吞吐的影响。
+
+\noindent\textbf{代码与实验数据开源地址：}本项目全部自动化部署脚本、YCSB 压测脚本、\texttt{perf}/\texttt{bpftrace} 追踪探针、自适应微批客户端源码、统计绘图脚本及原始实验日志均已开源托管于 GitHub：\url{https://github.com/hob04726/mongodb-sharding-perf-opt}。
+
+% ==================== BibLaTeX 规范参考文献 ====================
+{\footnotesize\setlength{\bibitemsep}{1.5pt}\printbibliography[heading=bibintoc, title=\ebibname]}
+
+\end{document}

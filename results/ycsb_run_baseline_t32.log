@@ -1,0 +1,79 @@
+Command line: -t -db site.ycsb.db.MongoDbClient -s -threads 32 -P /tmp/ycsb_workload_baseline_t32.prop -p maxexecutiontime=25 -p mongodb.url=mongodb://127.0.0.1:27017/ycsb?w=1&journal=false&maxPoolSize=256 -p batchsize=1 -p mongodb.upsert=false -p status.interval=10
+YCSB Client 0.17.0
+
+Loading workload...
+Starting test.
+Maximum execution time specified as: 25 secs
+2026-11-24 16:39:17:474 0 sec: 0 operations; est completion in 0 second 
+mongo client connection created with mongodb://127.0.0.1:27017/ycsb?w=1&journal=false&maxPoolSize=256
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+2026-11-24 16:39:27:302 10 sec: 1539 operations; 153.38 current ops/sec; est completion in 9 hours 3 minutes [READ: Count=782, Max=911359, Min=11904, Avg=175217.43, 90=352511, 99=707583, 99.9=862207, 99.99=911359] [UPDATE: Count=921, Max=766463, Min=12736, Avg=146928.48, 90=276479, 99=690175, 99.9=710655, 99.99=766463] 
+2026-11-24 16:39:37:271 20 sec: 3712 operations; 217.95 current ops/sec; est completion in 7 hours 28 minutes [READ: Count=1042, Max=730623, Min=7288, Avg=144138.22, 90=280831, 99=540671, 99.9=700415, 99.99=730623] [UPDATE: Count=1070, Max=763391, Min=8960, Avg=132467.63, 90=238207, 99=498687, 99.9=642559, 99.99=763391] 
+Maximum time elapsed. Requesting stop for the workload.
+Stop requested for workload. Now Joining!
+2026-11-24 16:39:42:517 25 sec: 4890 operations; 224.64 current ops/sec; est completion in 7 hours 9 minutes [READ: Count=575, Max=636927, Min=11104, Avg=136316.54, 90=279551, 99=544767, 99.9=623615, 99.99=636927] [CLEANUP: Count=32, Max=45023, Min=0, Avg=1407.84, 90=3, 99=45023, 99.9=45023, 99.99=45023] [UPDATE: Count=500, Max=909311, Min=8180, Avg=133245.28, 90=250367, 99=546815, 99.9=909311, 99.99=909311] 
+[OVERALL], RunTime(ms), 25246
+[OVERALL], Throughput(ops/sec), 193.69405054266022
+[TOTAL_GCS_G1_Young_Generation], Count, 7
+[TOTAL_GC_TIME_G1_Young_Generation], Time(ms), 113
+[TOTAL_GC_TIME_%_G1_Young_Generation], Time(%), 0.44759565871821283
+[TOTAL_GCS_G1_Old_Generation], Count, 0
+[TOTAL_GC_TIME_G1_Old_Generation], Time(ms), 0
+[TOTAL_GC_TIME_%_G1_Old_Generation], Time(%), 0.0
+[TOTAL_GCs], Count, 7
+[TOTAL_GC_TIME], Time(ms), 113
+[TOTAL_GC_TIME_%], Time(%), 0.44759565871821283
+[READ], Operations, 2399
+[READ], AverageLatency(us), 152394.36015006254
+[READ], MinLatency(us), 7288
+[READ], MaxLatency(us), 911359
+[READ], 50thPercentileLatency(us), 116799
+[READ], 95thPercentileLatency(us), 419839
+[READ], 99thPercentileLatency(us), 680959
+[READ], Return=OK, 2399
+[CLEANUP], Operations, 32
+[CLEANUP], AverageLatency(us), 1407.84375
+[CLEANUP], MinLatency(us), 0
+[CLEANUP], MaxLatency(us), 45023
+[CLEANUP], 50thPercentileLatency(us), 1
+[CLEANUP], 95thPercentileLatency(us), 3
+[CLEANUP], 99thPercentileLatency(us), 45023
+[UPDATE], Operations, 2491
+[UPDATE], AverageLatency(us), 137970.34684865517
+[UPDATE], MinLatency(us), 8180
+[UPDATE], MaxLatency(us), 909311
+[UPDATE], 50thPercentileLatency(us), 107647
+[UPDATE], 95thPercentileLatency(us), 370175
+[UPDATE], 99thPercentileLatency(us), 640511
+[UPDATE], Return=OK, 2491

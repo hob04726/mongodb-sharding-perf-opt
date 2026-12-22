@@ -1,0 +1,112 @@
+Command line: -t -db site.ycsb.db.MongoDbClient -s -threads 64 -P /tmp/ycsb_workload_baseline_trace.prop -p maxexecutiontime=35 -p mongodb.url=mongodb://127.0.0.1:27017/ycsb?w=1&journal=false&maxPoolSize=256 -p batchsize=1 -p mongodb.upsert=false -p status.interval=10
+YCSB Client 0.17.0
+
+Loading workload...
+Starting test.
+Maximum execution time specified as: 35 secs
+2026-11-30 13:33:53:929 0 sec: 0 operations; est completion in 0 second 
+mongo client connection created with mongodb://127.0.0.1:27017/ycsb?w=1&journal=false&maxPoolSize=256
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+2026-11-30 13:34:03:838 10 sec: 1445 operations; 144.18 current ops/sec; est completion in 9 hours 37 minutes [READ: Count=705, Max=2215935, Min=10176, Avg=323931.15, 90=913407, 99=1543167, 99.9=1975295, 99.99=2215935] [UPDATE: Count=1004, Max=2795519, Min=12576, Avg=308519.2, 90=921087, 99=1462271, 99.9=2093055, 99.99=2795519] 
+2026-11-30 13:34:13:877 20 sec: 3586 operations; 212.76 current ops/sec; est completion in 7 hours 46 minutes [READ: Count=1063, Max=2435071, Min=5760, Avg=297703.14, 90=852991, 99=1899519, 99.9=2330623, 99.99=2435071] [UPDATE: Count=900, Max=2324479, Min=7748, Avg=280229.6, 90=921599, 99=1842175, 99.9=2073599, 99.99=2324479] 
+2026-11-30 13:34:23:896 30 sec: 5719 operations; 214.46 current ops/sec; est completion in 7 hours 17 minutes [READ: Count=1074, Max=2619391, Min=5300, Avg=304246.19, 90=942591, 99=1894399, 99.9=2418687, 99.99=2619391] [UPDATE: Count=1085, Max=3170303, Min=4800, Avg=270351.33, 90=779263, 99=1819647, 99.9=2109439, 99.99=3170303] 
+Maximum time elapsed. Requesting stop for the workload.
+Stop requested for workload. Now Joining!
+2026-11-30 13:34:29:166 35 sec: 6865 operations; 213.33 current ops/sec; est completion in 7 hours 9 minutes [READ: Count=574, Max=3241983, Min=5092, Avg=302096.58, 90=970239, 99=1929215, 99.9=2179071, 99.99=3241983] [CLEANUP: Count=64, Max=98879, Min=0, Avg=1721.5, 90=4, 99=11199, 99.9=98879, 99.99=98879] [UPDATE: Count=460, Max=2172927, Min=8608, Avg=292124, 90=970239, 99=1865727, 99.9=2172927, 99.99=2172927] 
+[OVERALL], RunTime(ms), 35409
+[OVERALL], Throughput(ops/sec), 193.87726284278008
+[TOTAL_GCS_G1_Young_Generation], Count, 10
+[TOTAL_GC_TIME_G1_Young_Generation], Time(ms), 113
+[TOTAL_GC_TIME_%_G1_Young_Generation], Time(%), 0.31912790533480184
+[TOTAL_GCS_G1_Old_Generation], Count, 0
+[TOTAL_GC_TIME_G1_Old_Generation], Time(ms), 0
+[TOTAL_GC_TIME_%_G1_Old_Generation], Time(%), 0.0
+[TOTAL_GCs], Count, 10
+[TOTAL_GC_TIME], Time(ms), 113
+[TOTAL_GC_TIME_%], Time(%), 0.31912790533480184
+[READ], Operations, 3416
+[READ], AverageLatency(us), 305911.51639344264
+[READ], MinLatency(us), 5092
+[READ], MaxLatency(us), 3241983
+[READ], 50thPercentileLatency(us), 146303
+[READ], 95thPercentileLatency(us), 1325055
+[READ], 99thPercentileLatency(us), 1889279
+[READ], Return=OK, 3416
+[CLEANUP], Operations, 64
+[CLEANUP], AverageLatency(us), 1721.5
+[CLEANUP], MinLatency(us), 0
+[CLEANUP], MaxLatency(us), 98879
+[CLEANUP], 50thPercentileLatency(us), 2
+[CLEANUP], 95thPercentileLatency(us), 6
+[CLEANUP], 99thPercentileLatency(us), 11199
+[UPDATE], Operations, 3449
+[UPDATE], AverageLatency(us), 286943.5036242389
+[UPDATE], MinLatency(us), 4800
+[UPDATE], MaxLatency(us), 3170303
+[UPDATE], 50thPercentileLatency(us), 135423
+[UPDATE], 95thPercentileLatency(us), 1208319
+[UPDATE], 99thPercentileLatency(us), 1777663
+[UPDATE], Return=OK, 3449

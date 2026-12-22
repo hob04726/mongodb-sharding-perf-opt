@@ -1,0 +1,51 @@
+Command line: -t -db site.ycsb.db.MongoDbClient -s -threads 4 -P /tmp/ycsb_workload_opt_t4.prop -p maxexecutiontime=25 -p mongodb.url=mongodb://127.0.0.1:27017/ycsb?w=1&journal=false&maxPoolSize=256 -p batchsize=1 -p mongodb.upsert=false -p status.interval=10
+YCSB Client 0.17.0
+
+Loading workload...
+Starting test.
+Maximum execution time specified as: 25 secs
+2026-11-30 13:56:44:992 0 sec: 0 operations; est completion in 0 second 
+mongo client connection created with mongodb://127.0.0.1:27017/ycsb?w=1&journal=false&maxPoolSize=256
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+DBWrapper: report latency for each error is false and specific error codes to track for latency are: []
+2026-11-30 13:56:54:889 10 sec: 1543 operations; 154.21 current ops/sec; est completion in 9 hours [READ: Count=769, Max=341503, Min=5088, Avg=19946.98, 90=28623, 99=56063, 99.9=340991, 99.99=341503] [UPDATE: Count=815, Max=331775, Min=5396, Avg=20347.35, 90=28575, 99=65407, 99.9=331007, 99.99=331775] 
+2026-11-30 13:57:04:905 20 sec: 3923 operations; 237.57 current ops/sec; est completion in 7 hours 5 minutes [READ: Count=1194, Max=126207, Min=3410, Avg=15395.58, 90=23359, 99=57727, 99.9=122367, 99.99=126207] [UPDATE: Count=1151, Max=130367, Min=4288, Avg=17320.82, 90=25791, 99=70015, 99.9=126079, 99.99=130367] 
+Maximum time elapsed. Requesting stop for the workload.
+Stop requested for workload. Now Joining!
+2026-11-30 13:57:09:924 25 sec: 5186 operations; 251.59 current ops/sec; est completion in 6 hours 42 minutes [READ: Count=612, Max=79999, Min=3898, Avg=14425.11, 90=23407, 99=63487, 99.9=75071, 99.99=79999] [CLEANUP: Count=4, Max=23599, Min=3, Avg=5902, 90=23599, 99=23599, 99.9=23599, 99.99=23599] [UPDATE: Count=645, Max=203519, Min=4596, Avg=16512.05, 90=25631, 99=73599, 99.9=105471, 99.99=203519] 
+[OVERALL], RunTime(ms), 25044
+[OVERALL], Throughput(ops/sec), 207.0755470372145
+[TOTAL_GCS_G1_Young_Generation], Count, 7
+[TOTAL_GC_TIME_G1_Young_Generation], Time(ms), 50
+[TOTAL_GC_TIME_%_G1_Young_Generation], Time(%), 0.19964861843156045
+[TOTAL_GCS_G1_Old_Generation], Count, 0
+[TOTAL_GC_TIME_G1_Old_Generation], Time(ms), 0
+[TOTAL_GC_TIME_%_G1_Old_Generation], Time(%), 0.0
+[TOTAL_GCs], Count, 7
+[TOTAL_GC_TIME], Time(ms), 50
+[TOTAL_GC_TIME_%], Time(%), 0.19964861843156045
+[READ], Operations, 2575
+[READ], AverageLatency(us), 16524.16
+[READ], MinLatency(us), 3410
+[READ], MaxLatency(us), 341503
+[READ], 50thPercentileLatency(us), 14039
+[READ], 95thPercentileLatency(us), 32047
+[READ], 99thPercentileLatency(us), 60543
+[READ], Return=OK, 2575
+[CLEANUP], Operations, 4
+[CLEANUP], AverageLatency(us), 5902.0
+[CLEANUP], MinLatency(us), 3
+[CLEANUP], MaxLatency(us), 23599
+[CLEANUP], 50thPercentileLatency(us), 4
+[CLEANUP], 95thPercentileLatency(us), 23599
+[CLEANUP], 99thPercentileLatency(us), 23599
+[UPDATE], Operations, 2611
+[UPDATE], AverageLatency(us), 18065.732669475296
+[UPDATE], MinLatency(us), 4288
+[UPDATE], MaxLatency(us), 331775
+[UPDATE], 50thPercentileLatency(us), 15463
+[UPDATE], 95thPercentileLatency(us), 32959
+[UPDATE], 99thPercentileLatency(us), 70463
+[UPDATE], Return=OK, 2611

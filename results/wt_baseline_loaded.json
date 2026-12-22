@@ -1,0 +1,76 @@
+{
+  "ts": 1795508690.4143467,
+  "shard1": {
+    "opcounters": {
+      "insert": 450008,
+      "query": 59,
+      "update": 43,
+      "getmore": 0,
+      "command": 206
+    },
+    "wt_cache": {
+      "max_bytes": 268435456,
+      "bytes_in_cache": 164994058,
+      "dirty_bytes": 1124830,
+      "app_thread_pages_evicted": 2591,
+      "app_thread_evict_time_us": 0,
+      "worker_pages_evicted": 5076,
+      "modified_pages_evicted": 4608,
+      "unmodified_pages_evicted": 3059,
+      "pages_read_into_cache": 1799,
+      "pages_written_from_cache": 26640,
+      "eviction_calls_to_get_page": 31419,
+      "pages_queued_for_eviction": 6897,
+      "cache_overflow_or_full_wait": 1365042
+    },
+    "wt_log": {
+      "log_sync_ops": 800,
+      "log_bytes_written": 1904794496,
+      "log_flush_ops": 974
+    }
+  },
+  "shard2": {
+    "opcounters": {
+      "insert": 1,
+      "query": 36,
+      "update": 12,
+      "getmore": 0,
+      "command": 175
+    },
+    "wt_cache": {
+      "max_bytes": 268435456,
+      "bytes_in_cache": 292006,
+      "dirty_bytes": 899,
+      "app_thread_pages_evicted": 0,
+      "app_thread_evict_time_us": 0,
+      "worker_pages_evicted": 0,
+      "modified_pages_evicted": 0,
+      "unmodified_pages_evicted": 0,
+      "pages_read_into_cache": 0,
+      "pages_written_from_cache": 108,
+      "eviction_calls_to_get_page": 9,
+      "pages_queued_for_eviction": 0,
+      "cache_overflow_or_full_wait": 0
+    },
+    "wt_log": {
+      "log_sync_ops": 104,
+      "log_bytes_written": 128896,
+      "log_flush_ops": 1269
+    }
+  },
+  "distribution": {
+    "sharded": true,
+    "total_count": 450000,
+    "total_size_mb": 1784.85,
+    "total_storage_mb": 1823.37,
+    "shards": {
+      "shard1RS": {
+        "count": 450000,
+        "size_mb": 1784.85,
+        "storage_mb": 1823.37,
+        "index_mb": 12.46,
+        "nchunks": 0
+      }
+    }
+  }
+}

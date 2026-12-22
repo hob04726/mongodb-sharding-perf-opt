@@ -1,0 +1,83 @@
+{
+  "ts": 1796017295.3120487,
+  "shard1": {
+    "opcounters": {
+      "insert": 224383,
+      "query": 3746,
+      "update": 3626,
+      "getmore": 0,
+      "command": 322
+    },
+    "wt_cache": {
+      "max_bytes": 268435456,
+      "bytes_in_cache": 183672487,
+      "dirty_bytes": 14064719,
+      "app_thread_pages_evicted": 8496,
+      "app_thread_evict_time_us": 0,
+      "worker_pages_evicted": 45218,
+      "modified_pages_evicted": 46395,
+      "unmodified_pages_evicted": 7319,
+      "pages_read_into_cache": 20472,
+      "pages_written_from_cache": 47004,
+      "eviction_calls_to_get_page": 59330,
+      "pages_queued_for_eviction": 147569,
+      "cache_overflow_or_full_wait": 47276879
+    },
+    "wt_log": {
+      "log_sync_ops": 1371,
+      "log_bytes_written": 953226368,
+      "log_flush_ops": 1824
+    }
+  },
+  "shard2": {
+    "opcounters": {
+      "insert": 225631,
+      "query": 3756,
+      "update": 3658,
+      "getmore": 0,
+      "command": 313
+    },
+    "wt_cache": {
+      "max_bytes": 268435456,
+      "bytes_in_cache": 190423040,
+      "dirty_bytes": 10394834,
+      "app_thread_pages_evicted": 9492,
+      "app_thread_evict_time_us": 0,
+      "worker_pages_evicted": 45160,
+      "modified_pages_evicted": 47444,
+      "unmodified_pages_evicted": 7208,
+      "pages_read_into_cache": 22024,
+      "pages_written_from_cache": 48275,
+      "eviction_calls_to_get_page": 60909,
+      "pages_queued_for_eviction": 153455,
+      "cache_overflow_or_full_wait": 47932214
+    },
+    "wt_log": {
+      "log_sync_ops": 1329,
+      "log_bytes_written": 958444928,
+      "log_flush_ops": 1773
+    }
+  },
+  "distribution": {
+    "sharded": true,
+    "total_count": 450000,
+    "total_size_mb": 1784.85,
+    "total_storage_mb": 2141.0,
+    "shards": {
+      "shard1RS": {
+        "count": 224373,
+        "size_mb": 889.94,
+        "storage_mb": 1067.73,
+        "index_mb": 21.95,
+        "nchunks": 0
+      },
+      "shard2RS": {
+        "count": 225627,
+        "size_mb": 894.91,
+        "storage_mb": 1073.27,
+        "index_mb": 22.07,
+        "nchunks": 0
+      }
+    }
+  }
+}
